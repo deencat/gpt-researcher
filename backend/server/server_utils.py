@@ -173,6 +173,10 @@ async def handle_start_command(websocket, data: str, manager):
         return
 
     # Scope documents + instructions to a Project when provided (Perplexity-style). :-)
+    # Always reset DOC_PATH first — a prior project run used to leave it pointing at
+    # that project's docs, so later hybrid research leaked 六爻 files into unrelated runs. :-)
+    default_doc_path = os.getenv("GPTR_DEFAULT_DOC_PATH") or "./my-docs"
+    os.environ["DOC_PATH"] = default_doc_path
     try:
         from .auth_user import require_user
         from .project_store import ProjectStore
@@ -204,6 +208,12 @@ async def handle_start_command(websocket, data: str, manager):
                 elif not has_docs and report_source in ("hybrid", "local"):
                     logger.info("Project has no documents; falling back to web research")
                     report_source = "web"
+        elif report_source in ("hybrid", "local"):
+            # Non-project hybrid must use the default docs folder, never a leaked project path. :-)
+            docs_path = Path(os.environ["DOC_PATH"])
+            if not docs_path.exists() or not any(docs_path.iterdir()):
+                logger.info("No local documents for this run; falling back to web research")
+                report_source = "web"
     except Exception as e:
         logger.warning(f"Project context skipped: {e}")
 
